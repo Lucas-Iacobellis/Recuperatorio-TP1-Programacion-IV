@@ -1,0 +1,41 @@
+import { Routes } from '@angular/router';
+import { authGuard, employeeGuard, permissionGuard } from './core/guards';
+
+export const routes: Routes = [
+  { path: '', redirectTo: 'home', pathMatch: 'full' },
+  { path: 'home', title: 'Inicio | Cine Recuperatorio', loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent) },
+  { path: 'login', title: 'Iniciar sesión', loadComponent: () => import('./features/auth/auth.component').then((m) => m.LoginComponent) },
+  { path: 'register', title: 'Registrarse', loadComponent: () => import('./features/auth/auth.component').then((m) => m.RegisterComponent) },
+  { path: 'movies', title: 'Cartelera', loadComponent: () => import('./features/movies/movies.component').then((m) => m.MovieListComponent) },
+  { path: 'movies/:id', title: 'Detalle de película', loadComponent: () => import('./features/movies/movies.component').then((m) => m.MovieDetailComponent) },
+  { path: 'upcoming', title: 'Próximamente', loadComponent: () => import('./features/movies/movies.component').then((m) => m.UpcomingComponent) },
+  { path: 'propose', title: 'Proponer película', canActivate: [authGuard], loadComponent: () => import('./features/movies/movies.component').then((m) => m.ProposeComponent) },
+  { path: 'mymovies', title: 'Mis películas', canActivate: [authGuard], loadComponent: () => import('./features/movies/movies.component').then((m) => m.MyMoviesComponent) },
+  { path: 'showtimes', title: 'Funciones', loadComponent: () => import('./features/showtimes/showtimes.component').then((m) => m.FunctionListComponent) },
+  { path: 'showtimes/:id/seats', title: 'Elegir butacas', loadComponent: () => import('./features/showtimes/showtimes.component').then((m) => m.SeatMapComponent) },
+  { path: 'cinema-map', title: 'Mapa del cine', loadComponent: () => import('./features/showtimes/showtimes.component').then((m) => m.CinemaMapComponent) },
+  { path: 'candy', title: 'Candy Bar', loadComponent: () => import('./features/candy/candy.component').then((m) => m.CandyComponent) },
+  { path: 'checkout', title: 'Finalizar compra', loadComponent: () => import('./features/tickets/tickets.component').then((m) => m.CheckoutComponent) },
+  { path: 'mytickets', title: 'Mis entradas', canActivate: [authGuard], loadComponent: () => import('./features/tickets/tickets.component').then((m) => m.MyTicketsComponent) },
+  { path: 'tickets/:id', title: 'Detalle de entrada', loadComponent: () => import('./features/tickets/tickets.component').then((m) => m.TicketDetailComponent) },
+  { path: 'profile', title: 'Mi perfil', canActivate: [authGuard], loadComponent: () => import('./features/profile/profile.component').then((m) => m.ProfileComponent) },
+  { path: 'validate', title: 'Validar QR', canActivate: [employeeGuard], loadComponent: () => import('./features/admin/validation.component').then((m) => m.ValidationComponent) },
+  {
+    path: 'admin', title: 'Administración', canActivate: [authGuard],
+    loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminShellComponent),
+    children: [
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+      { path: 'dashboard', loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminDashboardComponent) },
+      { path: 'movies', canActivate: [permissionGuard('catalog')], loadComponent: () => import('./features/admin/catalog.component').then((m) => m.AdminMoviesComponent) },
+      { path: 'functions', canActivate: [permissionGuard('functions')], loadComponent: () => import('./features/admin/catalog.component').then((m) => m.AdminFunctionsComponent) },
+      { path: 'products', canActivate: [permissionGuard('products')], loadComponent: () => import('./features/admin/catalog.component').then((m) => m.AdminProductsComponent) },
+      { path: 'reports', canActivate: [permissionGuard('reports')], loadComponent: () => import('./features/admin/reports.component').then((m) => m.AdminReportsComponent) },
+      { path: 'proposals', canActivate: [permissionGuard('proposals')], loadComponent: () => import('./features/admin/reports.component').then((m) => m.AdminProposalsComponent) },
+      { path: 'waitlist', canActivate: [permissionGuard('waitlist')], loadComponent: () => import('./features/admin/reports.component').then((m) => m.AdminWaitlistComponent) },
+      { path: 'roles', canActivate: [permissionGuard('roles')], loadComponent: () => import('./features/admin/roles.component').then((m) => m.AdminRolesComponent) },
+      { path: 'validation', canActivate: [permissionGuard('validation')], loadComponent: () => import('./features/admin/validation.component').then((m) => m.ValidationComponent) },
+      { path: 'logs', canActivate: [permissionGuard('reports')], loadComponent: () => import('./features/admin/roles.component').then((m) => m.AdminLogsComponent) },
+    ],
+  },
+  { path: '**', redirectTo: 'home' },
+];
