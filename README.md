@@ -4,13 +4,11 @@ Aplicación web completa para un complejo de cine: venta de entradas con **PDF +
 
 **Stack:** Angular 19 (standalone + Signals), Supabase (Auth / Postgres / Storage / Realtime), PWA (Service Worker), jsPDF + qrcode.
 
-**Aplicación:** [recuperatorio-tp-1-programacion-1oh8pnvzc.vercel.app/home](https://recuperatorio-tp-1-programacion-1oh8pnvzc.vercel.app/home) 
-
-Proximamente en [GitHub Pages](https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/)
+**Aplicación:** [Vercel](https://recuperatorio-tp-1-programacion-iv.vercel.app/)
 
 **Repositorio:** https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV
 
-> El proyecto funciona **sin configurar nada** en *modo demo* (localStorage, con datos semilla y cuentas de prueba). Al cargar la URL y la anon key de Supabase, pasa a *modo Supabase* automáticamente.
+> Sin credenciales de Supabase, la app funciona en *modo demo* con datos locales en `localStorage`. Con Supabase configurado, usa la base de datos remota; las cuentas de prueba solo están disponibles en modo demo.
 
 ---
 
@@ -35,13 +33,13 @@ En modo demo también se puede **comprar sin cuenta**. Con Supabase se requiere 
 ### Activar Supabase
 
 1. Abrir el proyecto de Supabase configurado en `src/environments/environment.ts`.
-2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en **SQL Editor**. Si ya se había intentado y falló, vuelve a ejecutar el script completo: crea las tablas, activa RLS y configura Storage y Realtime. 
+2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en **SQL Editor**. Si ya se había intentado y falló, vuelve a ejecutar el script completo: crea las tablas, activa RLS y configura Storage y Realtime. Si el catálogo está vacío, también carga películas, funciones, butacas, productos, combos, cupones y recompensas de demostración; no crea cuentas demo ni importa datos del `localStorage` de otro dominio.
 3. Registrarse desde la app. Para habilitar la primera cuenta administradora, ejecutar en SQL Editor:
    ```sql
    update public.profiles set role = 'admin' where email = 'tu-correo@example.com';
    ```
 4. Cerrar sesión y volver a ingresar para cargar el rol de administrador.
-5. Ingresar como administrador y cargar películas, funciones y productos desde el panel.
+5. Ingresar como administrador para administrar el catálogo precargado y las demás opciones.
 
 La app usa la clave pública `publishable` del proyecto; nunca agregar una `service_role` al frontend. Esta configuración es para la presentación académica y no procesa pagos reales.
 
@@ -141,13 +139,9 @@ ngsw-config.json         Caché offline de app, assets y pósters
 
 ## 4. Despliegue
 
-Proximamente el despliegue se hará en GitHub Pages. Se ejecutará automáticamente al hacer push a `main`, mediante [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). El workflow compila Angular con el subdirectorio del repositorio como `base-href` y publica `dist/cine-recuperatorio-final/browser`.
+La aplicación está publicada en [Vercel](https://recuperatorio-tp-1-programacion-iv.vercel.app/). Los datos persistentes de producción están en Supabase: `localStorage` pertenece al origen donde se creó y no se comparte automáticamente con Vercel. Para inicializar un catálogo vacío, ejecutar [`supabase/schema.sql`](supabase/schema.sql) en el SQL Editor de Supabase.
 
-1. Abrir [Settings → Pages](https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV/settings/pages) y elegir **GitHub Actions** como fuente.
-2. Desde la pestaña **Actions**, volver a ejecutar el workflow **Deploy Angular to GitHub Pages** más reciente.
-3. Cuando finalice correctamente, la aplicación estará en el enlace de GitHub Pages indicado arriba.
-
-El workflow publica el cliente configurado para Supabase. La URL y la clave pública `publishable` pueden incluirse en el cliente; nunca se debe usar una clave `service_role` en el frontend. La seguridad de los datos depende de políticas RLS correctas en Supabase (ver [`supabase/schema.sql`](supabase/schema.sql)). El backend es para uso académico: antes de operar con clientes o pagos reales, las compras, créditos y reservas deben validarse en funciones transaccionales del servidor y conectarse a un proveedor de pagos.
+El cliente desplegado usa Supabase. La URL y la clave pública `publishable` pueden incluirse en el cliente; nunca se debe usar una clave `service_role` en el frontend. La seguridad de los datos depende de políticas RLS correctas en Supabase (ver [`supabase/schema.sql`](supabase/schema.sql)). El backend es para uso académico: antes de operar con clientes o pagos reales, las compras, créditos y reservas deben validarse en funciones transaccionales del servidor y conectarse a un proveedor de pagos.
 
 ---
 

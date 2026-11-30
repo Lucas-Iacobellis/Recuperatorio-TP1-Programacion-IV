@@ -606,18 +606,18 @@ begin
     ),
     schedules(day_offset, slot, hour, minute, format, language) as (
       values
-        (0, 0, 14,  0, '2D', 'castellano'),
-        (0, 1, 17, 10, '2D', 'castellano'),
-        (0, 2, 20, 20, '3D', 'castellano'),
-        (1, 0, 14,  0, '2D', 'subtitulada'),
-        (1, 1, 17, 10, '2D', 'castellano'),
-        (1, 2, 20, 20, '3D', 'castellano'),
-        (2, 0, 14,  0, '2D', 'castellano'),
-        (2, 1, 17, 10, '3D', 'subtitulada'),
-        (2, 2, 20, 20, '2D', 'castellano'),
-        (3, 0, 14,  0, '2D', 'castellano'),
-        (3, 1, 17, 10, '4D', 'castellano'),
-        (3, 2, 20, 20, '2D', 'subtitulada')
+        (0, 0, 15, 0, '2D', 'castellano'),
+        (0, 1, 18, 0, '2D', 'castellano'),
+        (0, 2, 21, 0, '3D', 'castellano'),
+        (1, 0, 16, 0, '2D', 'subtitulada'),
+        (1, 1, 19, 0, '2D', 'castellano'),
+        (1, 2, 22, 0, '3D', 'castellano'),
+        (2, 0, 14, 0, '2D', 'castellano'),
+        (2, 1, 17, 0, '3D', 'subtitulada'),
+        (2, 2, 20, 0, '2D', 'castellano'),
+        (3, 0, 15, 0, '2D', 'castellano'),
+        (3, 1, 18, 0, '4D', 'castellano'),
+        (3, 2, 21, 0, '2D', 'subtitulada')
     ),
     local_starts as (
       select
