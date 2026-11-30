@@ -88,9 +88,6 @@ export interface Profile {
   name: string;
   surname: string;
   birth_date?: string;
-  blood_type?: string;
-  eye_color?: string;
-  vacation_days?: number;
   role: string;                   // 'admin' | 'employee' | 'client' | id de rol personalizado
   points: number;
   credits: number;

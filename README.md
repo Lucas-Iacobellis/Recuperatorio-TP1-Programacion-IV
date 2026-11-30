@@ -33,7 +33,7 @@ En modo demo también se puede **comprar sin cuenta**. Con Supabase se requiere 
 ### Activar Supabase
 
 1. Abrir el proyecto de Supabase configurado en `src/environments/environment.ts`.
-2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) una sola vez en **SQL Editor**. El script crea las tablas, activa RLS, limita la escritura administrativa y configura Storage y Realtime.
+2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en **SQL Editor**. Si ya se había intentado y falló, vuelve a ejecutar el script completo: crea las tablas, activa RLS y configura Storage y Realtime. Elimina `blood_type`, `eye_color` y `vacation_days` de `profiles` si existían, junto con sus datos.
 3. Registrarse desde la app. Para habilitar la primera cuenta administradora, ejecutar en SQL Editor:
    ```sql
    update public.profiles set role = 'admin' where email = 'tu-correo@example.com';

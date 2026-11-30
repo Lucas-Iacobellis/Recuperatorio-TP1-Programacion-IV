@@ -531,9 +531,6 @@ export class StoreService {
       if (profile.name !== undefined) editable.name = profile.name;
       if (profile.surname !== undefined) editable.surname = profile.surname;
       if (profile.birth_date !== undefined) editable.birth_date = profile.birth_date;
-      if (profile.blood_type !== undefined) editable.blood_type = profile.blood_type;
-      if (profile.eye_color !== undefined) editable.eye_color = profile.eye_color;
-      if (profile.vacation_days !== undefined) editable.vacation_days = profile.vacation_days;
       if (Object.keys(editable).length) {
         void this.sb.from('profiles').update(editable).eq('id', profile.id).then(({ error }) => {
           if (error) console.warn('[Supabase] update profile:', error.message);
@@ -808,7 +805,7 @@ export class StoreService {
     d.profiles = [
       { id: 'demo-admin-1', email: 'admin@cine.com', name: 'Ana', surname: 'Administradora', role: 'admin', points: 0, credits: 0, created_at: new Date().toISOString() },
       { id: 'demo-emp-1', email: 'empleado@cine.com', name: 'Empleado', surname: 'Cine', role: 'employee', points: 0, credits: 0, created_at: new Date().toISOString() },
-      { id: 'demo-client-1', email: 'cliente@cine.com', name: 'Lucía', surname: 'Pérez', birth_date: '1995-06-14', blood_type: 'O+', eye_color: 'Marrón', vacation_days: 21, role: 'client', points: 720, credits: 0, created_at: new Date().toISOString() },
+      { id: 'demo-client-1', email: 'cliente@cine.com', name: 'Lucía', surname: 'Pérez', birth_date: '1995-06-14', role: 'client', points: 720, credits: 0, created_at: new Date().toISOString() },
     ];
     d.roles = [{
       id: 'role-reportes', name: 'Solo reportes', permissions: ['reports'], created_at: new Date().toISOString(),

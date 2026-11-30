@@ -66,6 +66,10 @@ create table if not exists public.profiles (
   credits numeric(10,2) not null default 0,
   created_at timestamptz default now()
 );
+alter table public.profiles
+  drop column if exists blood_type,
+  drop column if exists eye_color,
+  drop column if exists vacation_days;
 
 create table if not exists public.roles (
   id uuid primary key default gen_random_uuid(),
@@ -388,7 +392,7 @@ grant update (status, hold_by, hold_until) on public.seats to authenticated;
 grant select on public.profiles, public.roles, public.redemptions, public.purchases,
   public.reviews, public.proposals, public.waitlists, public.alerts, public.notifications,
   public.logs to authenticated;
-grant update (name, surname, birth_date, blood_type, eye_color, vacation_days, role)
+grant update (name, surname, birth_date, role)
   on public.profiles to authenticated;
 grant insert on public.purchases, public.reviews, public.proposals, public.waitlists,
   public.alerts to authenticated;
