@@ -65,6 +65,7 @@ export class LoginComponent {
           <label class="field"><span>Fecha de nacimiento</span><input type="date" [(ngModel)]="data.birthDate" /></label>
         </div>
         @if (error) { <div class="alert err">{{ error }}</div> }
+        @if (notice) { <div class="alert ok">{{ notice }}</div> }
         <button class="btn" style="width:100%" (click)="register()" [disabled]="busy">{{ busy ? 'Creando cuenta…' : 'Registrarme' }}</button>
         <p class="muted small center">¿Ya tenés cuenta? <a routerLink="/login" class="link-btn">Ingresá</a></p>
       </div>
@@ -75,15 +76,20 @@ export class RegisterComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   error = '';
+  notice = '';
   busy = false;
   data = { name: '', surname: '', email: '', password: '', birthDate: '', bloodType: '', eyeColor: '', vacationDays: 0 };
 
   async register(): Promise<void> {
     if (!this.data.email || !this.data.password || !this.data.name) { this.error = 'Completá nombre, correo y contraseña.'; return; }
-    this.busy = true; this.error = '';
-    const err = await this.auth.register(this.data);
+    this.busy = true; this.error = ''; this.notice = '';
+    const result = await this.auth.register(this.data);
     this.busy = false;
-    if (err) { this.error = err; return; }
+    if (result.error) { this.error = result.error; return; }
+    if (result.confirmationRequired) {
+      this.notice = 'Cuenta creada. Confirmá tu correo y después iniciá sesión.';
+      return;
+    }
     await this.router.navigateByUrl('/profile');
   }
 }

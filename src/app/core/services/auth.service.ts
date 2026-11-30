@@ -84,7 +84,7 @@ export class AuthService {
   async register(data: {
     email: string; password: string; name: string; surname: string;
     birthDate: string;
-  }): Promise<string | null> {
+  }): Promise<{ error: string | null; confirmationRequired: boolean }> {
     if (!this.sb) {
       const id = uidUser();
       const profile = this.store.upsertProfile({
@@ -94,22 +94,23 @@ export class AuthService {
       });
       this._user.set(profile);
       localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-      return null;
+      return { error: null, confirmationRequired: false };
     }
     const { data: res, error } = await this.sb.auth.signUp({
       email: data.email, password: data.password,
       options: { data: { name: data.name, surname: data.surname, birth_date: data.birthDate } },
     });
-    if (error) return error.message;
-    if (res.user) {
-      const profile = this.store.upsertProfile({
-        id: res.user.id, email: data.email, name: data.name, surname: data.surname,
-        birth_date: data.birthDate, role: 'client',
-      });
-      this._user.set(profile);
-      localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-    }
-    return null;
+    if (error) return { error: error.message, confirmationRequired: false };
+    if (!res.user) return { error: 'Supabase no devolvió el usuario creado.', confirmationRequired: false };
+    if (!res.session) return { error: null, confirmationRequired: true };
+
+    const profile = this.store.upsertProfile({
+      id: res.user.id, email: data.email, name: data.name, surname: data.surname,
+      birth_date: data.birthDate, role: 'client',
+    });
+    this._user.set(profile);
+    localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
+    return { error: null, confirmationRequired: false };
   }
 
   async logout(): Promise<void> {
