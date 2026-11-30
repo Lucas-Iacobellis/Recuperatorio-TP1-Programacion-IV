@@ -16,8 +16,8 @@ const ACCESSIBLE_ROWS = ['J', 'K'];
 const VIP_ROWS = ['R', 'S', 'T'];
 const ROWS = 'ABCDEFGHIJKLMNOPQRST'.split('');
 
-function uid(prefix = 'id'): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+function uid(_prefix = 'id'): string {
+  return crypto.randomUUID();
 }
 function iso(minutesFromNow = 0): string {
   return new Date(Date.now() + minutesFromNow * 60_000).toISOString();
@@ -44,7 +44,7 @@ export class StoreService {
   private readonly sb: SupabaseClient | null = getSupabaseClient();
   readonly isDemo = this.sb === null;
 
-  private readonly _state = signal<AppState>(this.readLocal());
+  private readonly _state = signal<AppState>(this.isDemo ? this.readLocal() : emptyState());
   readonly state = this._state.asReadonly();
 
   readonly movies = computed(() => this._state().movies);
@@ -96,8 +96,8 @@ export class StoreService {
     if (this.sb) {
       for (const [table, rows] of Object.entries(writes ?? {}) as [TableName, unknown[]][]) {
         if (!rows?.length) continue;
-        void this.sb.from(table).upsert(rows as never[]).then(({ error }) => {
-          if (error) console.warn(`[Supabase] upsert ${table}:`, error.message);
+        void this.sb.from(table).insert(rows as never[]).then(({ error }) => {
+          if (error) console.warn(`[Supabase] insert ${table}:`, error.message);
         });
       }
     }
@@ -105,11 +105,15 @@ export class StoreService {
 
   private async loadRemote(): Promise<void> {
     if (!this.sb) return;
-    const tables: TableName[] = [
-      'movies', 'functions', 'seats', 'purchases', 'profiles', 'roles', 'reviews', 'proposals',
-      'products', 'combos', 'coupons', 'rewards', 'redemptions', 'waitlists', 'notifications',
-      'alerts', 'logs',
+    const publicTables: TableName[] = [
+      'movies', 'functions', 'seats', 'products', 'combos', 'coupons', 'rewards', 'reviews',
     ];
+    const privateTables: TableName[] = [
+      'purchases', 'profiles', 'roles', 'proposals', 'redemptions', 'waitlists',
+      'notifications', 'alerts', 'logs',
+    ];
+    const { data: { session } } = await this.sb.auth.getSession();
+    const tables: TableName[] = session ? [...publicTables, ...privateTables] : publicTables;
     const next = emptyState();
     await Promise.all(tables.map(async (t) => {
       const { data, error } = await this.sb!.from(t).select('*');
@@ -117,6 +121,10 @@ export class StoreService {
       (next[t] as unknown[]) = data ?? [];
     }));
     this._state.set(next);
+  }
+
+  async refreshRemote(): Promise<void> {
+    await this.loadRemote();
   }
 
   private subscribeRealtime(): void {
@@ -340,6 +348,10 @@ export class StoreService {
     userId: string | null; functionId: string; lines: CartLine[];
     discount: number; creditUsed: number; total: number;
   }): { ok: boolean; message: string; purchase?: Purchase } {
+    if (this.sb && !input.userId) {
+      return { ok: false, message: 'Iniciá sesión para comprar con Supabase.' };
+    }
+
     const fn = this.func(input.functionId);
     if (!fn || fn.status === 'cancelled') return { ok: false, message: 'La función no está disponible' };
     const profile = input.userId ? this._state().profiles.find((p) => p.id === input.userId) : undefined;
@@ -434,6 +446,12 @@ export class StoreService {
       this.log(d, userId, 'validate_qr', 'purchase', p.id, mode === 'entry' ? 'Ingreso a sala' : 'Entrega candy');
       out = { ok: true, message: mode === 'entry' ? 'Ingreso permitido' : 'Candy entregado', purchase: p };
     }, { purchases: [], notifications: [], logs: [] });
+    if (this.sb && out.ok && out.purchase) {
+      const update = mode === 'entry' ? { entry_validated: true } : { candy_delivered: true };
+      void this.sb.from('purchases').update(update).eq('id', out.purchase.id).then(({ error }) => {
+        if (error) console.warn('[Supabase] validate purchase:', error.message);
+      });
+    }
     return out;
   }
 
@@ -507,7 +525,21 @@ export class StoreService {
         } as Profile;
         d.profiles.push(result);
       }
-    }, { profiles: [profile] });
+    }, this.sb ? {} : { profiles: [profile] });
+    if (this.sb) {
+      const editable: Partial<Profile> = {};
+      if (profile.name !== undefined) editable.name = profile.name;
+      if (profile.surname !== undefined) editable.surname = profile.surname;
+      if (profile.birth_date !== undefined) editable.birth_date = profile.birth_date;
+      if (profile.blood_type !== undefined) editable.blood_type = profile.blood_type;
+      if (profile.eye_color !== undefined) editable.eye_color = profile.eye_color;
+      if (profile.vacation_days !== undefined) editable.vacation_days = profile.vacation_days;
+      if (Object.keys(editable).length) {
+        void this.sb.from('profiles').update(editable).eq('id', profile.id).then(({ error }) => {
+          if (error) console.warn('[Supabase] update profile:', error.message);
+        });
+      }
+    }
     return result;
   }
 

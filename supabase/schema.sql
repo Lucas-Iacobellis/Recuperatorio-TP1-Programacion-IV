@@ -198,15 +198,56 @@ create table if not exists public.logs (
   created_at timestamptz default now()
 );
 
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin'
+  );
+$$;
+
+create or replace function public.has_permission(p_permission text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and (
+        p.role = 'admin'
+        or (p.role = 'employee' and p_permission = 'validation')
+        or exists (
+          select 1 from public.roles r
+          where r.id::text = p.role and p_permission = any(r.permissions)
+        )
+      )
+  );
+$$;
+
+revoke all on function public.is_admin() from public;
+revoke all on function public.has_permission(text) from public;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.has_permission(text) to authenticated;
+
 -- ============================================================
 -- Perfil automático al registrarse
 -- ============================================================
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, email, name, surname, role)
+  insert into public.profiles (id, email, name, surname, birth_date, role)
   values (new.id, coalesce(new.email, ''), coalesce(new.raw_user_meta_data ->> 'name', ''),
-          coalesce(new.raw_user_meta_data ->> 'surname', ''), 'client')
+          coalesce(new.raw_user_meta_data ->> 'surname', ''),
+          nullif(new.raw_user_meta_data ->> 'birth_date', '')::date, 'client')
   on conflict (id) do nothing;
   return new;
 end $$;
@@ -214,6 +255,35 @@ end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
 for each row execute function public.handle_new_user();
+
+create or replace function public.guard_profile_privileges()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if coalesce(auth.role(), '') in ('service_role', 'postgres', 'supabase_admin')
+     or public.is_admin() then
+    return new;
+  end if;
+
+  if new.role is distinct from old.role
+     or new.points is distinct from old.points
+     or new.credits is distinct from old.credits
+     or new.created_at is distinct from old.created_at then
+    raise exception 'No tenés permiso para modificar permisos o saldos'
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_guard_privileges on public.profiles;
+create trigger profiles_guard_privileges
+before update on public.profiles
+for each row execute function public.guard_profile_privileges();
 
 -- ============================================================
 -- Cancelación atómica de una función por parte del cine
@@ -225,6 +295,11 @@ declare
   rec record;
   v_title text;
 begin
+  if auth.uid() is null or not public.has_permission('functions') then
+    raise exception 'No tenés permiso para cancelar funciones'
+      using errcode = '42501';
+  end if;
+
   select m.title into v_title from public.functions f
     join public.movies m on m.id = f.movie_id where f.id = p_function_id;
   if v_title is null then raise exception 'Función inexistente'; end if;
@@ -247,82 +322,215 @@ begin
   where function_id = p_function_id;
 
   insert into public.logs (user_id, user_name, action, entity_type, entity_id, details)
-  values (p_user_id, coalesce((select name from public.profiles where id = p_user_id), 'Sistema'),
+  values (auth.uid(), coalesce((select name from public.profiles where id = auth.uid()), 'Sistema'),
           'cancel', 'function', p_function_id, 'Cancelación atómica con crédito y notificaciones');
 end $$;
 
+revoke all on function public.cancel_function_atomic(uuid, uuid) from public;
 grant execute on function public.cancel_function_atomic(uuid, uuid) to authenticated;
 
 -- ============================================================
 -- Row Level Security
--- (lectura pública del catálogo; usuarios autenticados gestionan el resto)
+-- Acceso público de solo lectura al catálogo; escritura administrativa y
+-- datos privados limitados por usuario/permiso.
 -- ============================================================
-alter table public.movies       enable row level security;
-alter table public.functions    enable row level security;
-alter table public.seats        enable row level security;
-alter table public.profiles     enable row level security;
-alter table public.roles        enable row level security;
-alter table public.coupons      enable row level security;
-alter table public.rewards      enable row level security;
-alter table public.redemptions  enable row level security;
-alter table public.products     enable row level security;
-alter table public.combos       enable row level security;
-alter table public.purchases    enable row level security;
-alter table public.reviews      enable row level security;
-alter table public.proposals    enable row level security;
-alter table public.waitlists    enable row level security;
-alter table public.alerts       enable row level security;
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname, tablename
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = any (array[
+        'movies', 'functions', 'seats', 'profiles', 'roles', 'coupons', 'rewards',
+        'redemptions', 'products', 'combos', 'purchases', 'reviews', 'proposals',
+        'waitlists', 'alerts', 'notifications', 'logs'
+      ])
+  loop
+    execute format('drop policy %I on public.%I', p.policyname, p.tablename);
+  end loop;
+end $$;
+
+alter table public.movies        enable row level security;
+alter table public.functions     enable row level security;
+alter table public.seats         enable row level security;
+alter table public.profiles      enable row level security;
+alter table public.roles         enable row level security;
+alter table public.coupons       enable row level security;
+alter table public.rewards       enable row level security;
+alter table public.redemptions   enable row level security;
+alter table public.products      enable row level security;
+alter table public.combos        enable row level security;
+alter table public.purchases     enable row level security;
+alter table public.reviews       enable row level security;
+alter table public.proposals     enable row level security;
+alter table public.waitlists     enable row level security;
+alter table public.alerts        enable row level security;
 alter table public.notifications enable row level security;
-alter table public.logs         enable row level security;
+alter table public.logs          enable row level security;
 
--- Catálogo público (lectura)
-create policy "catalogo_publico" on public.movies for select using (true);
-create policy "funciones_publicas" on public.functions for select using (true);
-create policy "butacas_publicas" on public.seats for select using (true);
-create policy "productos_publicos" on public.products for select using (true);
-create policy "combos_publicos" on public.combos for select using (true);
-create policy "cupones_publicos" on public.coupons for select using (true);
-create policy "recompensas_publicas" on public.rewards for select using (true);
+grant usage on schema public to anon, authenticated;
+revoke all on table
+  public.movies, public.functions, public.seats, public.profiles, public.roles,
+  public.coupons, public.rewards, public.redemptions, public.products, public.combos,
+  public.purchases, public.reviews, public.proposals, public.waitlists, public.alerts,
+  public.notifications, public.logs
+from anon, authenticated;
 
--- Escritura del catálogo: usuarios autenticados (en el TP se refina con roles)
-create policy "admin_movies" on public.movies for all to authenticated using (true) with check (true);
-create policy "admin_functions" on public.functions for all to authenticated using (true) with check (true);
-create policy "admin_seats" on public.seats for all to authenticated using (true) with check (true);
-create policy "admin_products" on public.products for all to authenticated using (true) with check (true);
-create policy "admin_combos" on public.combos for all to authenticated using (true) with check (true);
-create policy "admin_coupons" on public.coupons for all to authenticated using (true) with check (true);
-create policy "admin_rewards" on public.rewards for all to authenticated using (true) with check (true);
-create policy "admin_roles" on public.roles for all to authenticated using (true) with check (true);
-create policy "admin_logs" on public.logs for all to authenticated using (true) with check (true);
+grant select on public.movies, public.functions, public.seats, public.products,
+  public.combos, public.coupons, public.rewards to anon, authenticated;
+grant insert, update, delete on public.movies, public.functions, public.products,
+  public.combos, public.coupons, public.rewards to authenticated;
+grant insert, delete on public.seats to authenticated;
+grant update (status, hold_by, hold_until) on public.seats to authenticated;
 
--- Perfiles: lectura para autenticados, escritura solo del propio perfil
-create policy "perfiles_lectura" on public.profiles for select to authenticated using (true);
-create policy "perfiles_escritura" on public.profiles for update to authenticated
-  using (auth.uid() = id) with check (auth.uid() = id);
+grant select on public.profiles, public.roles, public.redemptions, public.purchases,
+  public.reviews, public.proposals, public.waitlists, public.alerts, public.notifications,
+  public.logs to authenticated;
+grant update (name, surname, birth_date, blood_type, eye_color, vacation_days, role)
+  on public.profiles to authenticated;
+grant insert on public.purchases, public.reviews, public.proposals, public.waitlists,
+  public.alerts to authenticated;
+grant update (entry_validated, candy_delivered) on public.purchases to authenticated;
+grant insert, update, delete on public.roles to authenticated;
+grant update, delete on public.proposals to authenticated;
+grant delete on public.waitlists, public.alerts to authenticated;
+grant update (read) on public.notifications to authenticated;
 
--- Datos del usuario
-create policy "compras_propias" on public.purchases for all to authenticated
-  using (user_id = auth.uid() or user_id is null) with check (user_id = auth.uid() or user_id is null);
-create policy "reseñas_propias" on public.reviews for all to authenticated
+-- Catálogo público; únicamente el administrador puede modificarlo.
+create policy movies_public_read on public.movies for select using (true);
+create policy movies_admin_write on public.movies for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy functions_public_read on public.functions for select using (true);
+create policy functions_admin_write on public.functions for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy seats_public_read on public.seats for select using (true);
+create policy seats_admin_write on public.seats for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy seats_manage_own_hold on public.seats for update to authenticated
+  using (
+    status = 'available'
+    or (status = 'hold' and (hold_by = auth.uid() or hold_until <= now()))
+  )
+  with check (
+    (status = 'hold' and hold_by = auth.uid() and hold_until > now())
+    or (status = 'available' and hold_by is null and hold_until is null)
+  );
+create policy products_public_read on public.products for select using (true);
+create policy products_admin_write on public.products for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy combos_public_read on public.combos for select using (true);
+create policy combos_admin_write on public.combos for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy coupons_public_read on public.coupons for select using (true);
+create policy coupons_admin_write on public.coupons for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy rewards_public_read on public.rewards for select using (true);
+create policy rewards_admin_write on public.rewards for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy roles_authenticated_read on public.roles for select to authenticated
+  using (true);
+create policy roles_admin_write on public.roles for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- El usuario ve su perfil; solo el administrador puede asignar roles.
+create policy profiles_read_own_or_admin on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_admin());
+create policy profiles_update_own on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+create policy profiles_admin_write on public.profiles for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Cada usuario solo consulta y crea sus compras; solo personal autorizado valida QR.
+create policy purchases_read_own_or_staff on public.purchases for select to authenticated
+  using (
+    user_id = auth.uid()
+    or public.has_permission('validation')
+    or public.is_admin()
+  );
+create policy purchases_insert_own on public.purchases for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and status = 'completed'
+    and entry_validated = false
+    and candy_delivered = false
+  );
+create policy purchases_staff_validate on public.purchases for update to authenticated
+  using (public.has_permission('validation') or public.is_admin())
+  with check (public.has_permission('validation') or public.is_admin());
+
+-- Reseñas públicas; el autor crea la suya y el administrador puede moderar.
+create policy reviews_public_read on public.reviews for select using (true);
+create policy reviews_insert_own on public.reviews for insert to authenticated
+  with check (user_id = auth.uid());
+
+-- Propuestas y listas de espera aisladas por usuario.
+create policy proposals_read_own_or_admin on public.proposals for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy proposals_insert_own on public.proposals for insert to authenticated
+  with check (user_id = auth.uid() and status = 'pending');
+create policy proposals_admin_update on public.proposals for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy proposals_admin_delete on public.proposals for delete to authenticated
+  using (public.is_admin());
+create policy waitlists_read_own_or_admin on public.waitlists for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy waitlists_insert_own on public.waitlists for insert to authenticated
+  with check (user_id = auth.uid() and status = 'waiting');
+create policy waitlists_delete_own on public.waitlists for delete to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy alerts_manage_own on public.alerts for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "propuestas_propias" on public.proposals for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "espera_propia" on public.waitlists for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "alertas_propias" on public.alerts for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "notificaciones_propias" on public.notifications for select to authenticated
+
+-- Notificaciones y canjes: solo sus propietarios pueden leerlos.
+create policy notifications_read_own on public.notifications for select to authenticated
   using (user_id = auth.uid());
-create policy "notificaciones_lectura_escritura" on public.notifications for update to authenticated
+create policy notifications_mark_own_read on public.notifications for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "canjes_propios" on public.redemptions for select to authenticated
-  using (user_id = auth.uid());
+create policy redemptions_read_own_or_admin on public.redemptions for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy logs_admin_read on public.logs for select to authenticated
+  using (public.is_admin());
 
--- Realtime para ocupación / compras / notificaciones
-alter publication supabase_realtime add table public.seats;
-alter publication supabase_realtime add table public.purchases;
-alter publication supabase_realtime add table public.notifications;
+-- Realtime para ocupación / compras / notificaciones.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'seats'
+  ) then
+    alter publication supabase_realtime add table public.seats;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'purchases'
+  ) then
+    alter publication supabase_realtime add table public.purchases;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
 
--- Storage: crear bucket "posters" (público) desde Supabase → Storage → New bucket
--- insert into storage.buckets (id, name, public) values ('posters','posters',true)
---   on conflict (id) do nothing;
+-- Storage público de carteles; la escritura se limita al administrador.
+insert into storage.buckets (id, name, public)
+values ('posters', 'posters', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists posters_public_read on storage.objects;
+drop policy if exists posters_admin_insert on storage.objects;
+drop policy if exists posters_admin_update on storage.objects;
+drop policy if exists posters_admin_delete on storage.objects;
+create policy posters_public_read on storage.objects for select
+  using (bucket_id = 'posters');
+create policy posters_admin_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'posters' and public.is_admin());
+create policy posters_admin_update on storage.objects for update to authenticated
+  using (bucket_id = 'posters' and public.is_admin())
+  with check (bucket_id = 'posters' and public.is_admin());
+create policy posters_admin_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'posters' and public.is_admin());

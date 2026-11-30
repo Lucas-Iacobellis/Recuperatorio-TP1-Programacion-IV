@@ -4,7 +4,6 @@ Aplicación web completa para un complejo de cine: venta de entradas con **PDF +
 
 **Stack:** Angular 19 (standalone + Signals), Supabase (Auth / Postgres / Storage / Realtime), PWA (Service Worker), jsPDF + qrcode.
 
-**Aplicación:** https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/  
 **Repositorio:** https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV
 
 > El proyecto funciona **sin configurar nada** en *modo demo* (localStorage, con datos semilla y cuentas de prueba). Al cargar la URL y la anon key de Supabase, pasa a *modo Supabase* automáticamente.
@@ -21,21 +20,26 @@ npm run build      # genera dist/ + service worker (PWA)
 
 ### Cuentas de prueba (modo demo)
 
-| Rol | Email | Contraseña |
-|---|---|---|
-| Administrador | `admin@cine.com` | `admin123` |
+| Rol                  | Email                 | Contraseña     |
+| -------------------- | --------------------- | --------------- |
+| Administrador        | `admin@cine.com`    | `admin123`    |
 | Empleado (valida QR) | `empleado@cine.com` | `empleado123` |
-| Cliente | `cliente@cine.com` | `cliente123` |
+| Cliente              | `cliente@cine.com`  | `cliente123`  |
 
-También se puede **comprar sin cuenta** (compra anónima).
+En modo demo también se puede **comprar sin cuenta**. Con Supabase se requiere iniciar sesión para asociar cada compra a su propietario según las políticas RLS.
 
 ### Activar Supabase
 
-1. Crear un proyecto en https://supabase.com.
-2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en el SQL Editor.
-3. Crear el bucket de Storage `posters` (público).
-4. Copiar `Project URL` y `anon public key` en `src/environments/environment.ts` (y/o `environment.prod.ts`).
-5. Habilitar Realtime para las tablas `seats`, `purchases` y `notifications` (Database → Publications → supabase_realtime).
+1. Abrir el proyecto de Supabase configurado en `src/environments/environment.ts`.
+2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) una sola vez en **SQL Editor**. El script crea las tablas, activa RLS, limita la escritura administrativa y configura Storage y Realtime.
+3. Registrarse desde la app. Para habilitar la primera cuenta administradora, ejecutar en SQL Editor:
+   ```sql
+   update public.profiles set role = 'admin' where email = 'tu-correo@example.com';
+   ```
+4. Cerrar sesión y volver a ingresar para cargar el rol de administrador.
+5. Ingresar como administrador y cargar películas, funciones y productos desde el panel.
+
+La app usa la clave pública `publishable` del proyecto; nunca agregar una `service_role` al frontend. Esta configuración es para la presentación académica y no procesa pagos reales.
 
 ---
 
@@ -43,55 +47,55 @@ También se puede **comprar sin cuenta** (compra anónima).
 
 ### Consigna base (`TP1 - Programacion IV - 2026.pdf`)
 
-| Requisito | Dónde está implementado |
-|---|---|
-| PDF con datos de entrada + QR; mismo QR para candy; se inutiliza al usar | `TicketService`, `CheckoutComponent`, `ValidationComponent` |
-| Nombres de archivo en mayúsculas: `ENTRADA_ID_FECHA.pdf` y `REPORTE_ID_FECHA.pdf` / `.xls` | `ticket.service.ts`, `reports.component.ts` |
-| 20 filas A–T, 3 columnas 4/20/4 | `StoreService.buildSeats()` |
-| Filas J y K adaptadas como accesibles (2/10/2 butacas) | `SeatMapComponent`, `styles.css` |
-| Filas R, S y T VIP con precio ×1,5 y aviso antes de pagar | `buildSeats()`, `SeatMapComponent`, `CheckoutComponent` |
-| Ocupación de butacas en tiempo real + reservas con TTL de 10' | Realtime de Supabase, `storage` entre pestañas, `expireHolds()` |
-| Control de películas, horarios, 2D/3D/4D/5D, castellano/subtitulada | `AdminMoviesComponent`, `AdminFunctionsComponent` |
-| Formatos e idiomas asignados por película (seed): La Nueva Focker 2D Castellano, Hechizo Bienvenidos a Hexe 3D Castellano, Los Juegos del Hambre 4D Castellano, Yo Soy Rocky 3D Subtitulada | `StoreService.seedDemo()` |
-| 30 min entre funciones y asignación automática de sala sin solapes | `StoreService.assignRoom()` |
-| Restricción +13/+18 y aviso "debe ir un adulto" | `createPurchase()`, PDF y detalle de entrada |
-| Personal de cine (admin/empleado) puede comprar entradas +13 sin restricción de edad | `StoreService.createPurchase()` (bypass isStaff) |
-| Registro con mail, nombre, apellido, nacimiento, sangre, ojos, vacaciones | `RegisterComponent`, `profiles` |
-| Cupón 20% primera compra configurable + cupones +50 | `AdminProductsComponent`, `applyCoupon()` |
-| Reseñas con estrellas, comentario y promedio | `MovieDetailComponent` |
-| Top 3 más vendidas y buscador con filtro por género | `HomeComponent`, `MovieListComponent` |
-| Candy con categorías, imágenes locales (05.jpg–08.jpg), compra conjunta y mismo QR | `CandyComponent`, `CartService` |
-| Combos destacados a precio configurable | `HomeComponent`, `AdminProductsComponent` |
-| Botón "Vaciar carrito" en Candy Bar y en Checkout (elimina butacas y candy) | `CartService.clear()`, `CandyComponent`, `CheckoutComponent` |
-| Contador de cantidad al lado del botón "+" de cada producto del candy | `CandyComponent.productCount()` |
-| Admin de salas/funciones/butacas/productos; empleados escanean QR (o código a mano) | `features/admin/*`, `ValidationComponent` |
-| Mapa del cine por sala | `CinemaMapComponent` |
-| Formularios simples, fechas rápidas (datetime-local), poco scroll | `styles.css`, formularios |
-| Reporte diario, facturación, gráficos y export PDF/Excel | `AdminReportsComponent` |
-| Puntos 1 por peso, canjes configurables, sin transferencia | `ProfileComponent`, `AdminProductsComponent` |
-| Preventa 7 días antes con precio especial por película | `StoreService.priceFor()` |
-| Próximamente + alerta de disponibilidad | `UpcomingComponent`, `checkUpcomingAlerts()` |
-| "Mis películas" con póster, fecha y calificación | `MyMoviesComponent` |
-| Cancelar hasta 2 h antes → crédito, no dinero | `cancelPurchase()` |
-| Log de actividad con fecha y hora | `log()`, `AdminLogsComponent` |
+| Requisito                                                                                                                                                                                    | Dónde está implementado                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| PDF con datos de entrada + QR; mismo QR para candy; se inutiliza al usar                                                                                                                     | `TicketService`, `CheckoutComponent`, `ValidationComponent`    |
+| Nombres de archivo en mayúsculas: `ENTRADA_ID_FECHA.pdf` y `REPORTE_ID_FECHA.pdf` / `.xls`                                                                                            | `ticket.service.ts`, `reports.component.ts`                      |
+| 20 filas A–T, 3 columnas 4/20/4                                                                                                                                                             | `StoreService.buildSeats()`                                        |
+| Filas J y K adaptadas como accesibles (2/10/2 butacas)                                                                                                                                       | `SeatMapComponent`, `styles.css`                                 |
+| Filas R, S y T VIP con precio ×1,5 y aviso antes de pagar                                                                                                                                   | `buildSeats()`, `SeatMapComponent`, `CheckoutComponent`        |
+| Ocupación de butacas en tiempo real + reservas con TTL de 10'                                                                                                                               | Realtime de Supabase, `storage` entre pestañas, `expireHolds()` |
+| Control de películas, horarios, 2D/3D/4D/5D, castellano/subtitulada                                                                                                                         | `AdminMoviesComponent`, `AdminFunctionsComponent`                |
+| Formatos e idiomas asignados por película (seed): La Nueva Focker 2D Castellano, Hechizo Bienvenidos a Hexe 3D Castellano, Los Juegos del Hambre 4D Castellano, Yo Soy Rocky 3D Subtitulada | `StoreService.seedDemo()`                                          |
+| 30 min entre funciones y asignación automática de sala sin solapes                                                                                                                         | `StoreService.assignRoom()`                                        |
+| Restricción +13/+18 y aviso "debe ir un adulto"                                                                                                                                             | `createPurchase()`, PDF y detalle de entrada                       |
+| Personal de cine (admin/empleado) puede comprar entradas +13 sin restricción de edad                                                                                                        | `StoreService.createPurchase()` (bypass isStaff)                   |
+| Registro con mail, nombre, apellido, nacimiento, sangre, ojos, vacaciones                                                                                                                    | `RegisterComponent`, `profiles`                                  |
+| Cupón 20% primera compra configurable + cupones +50                                                                                                                                         | `AdminProductsComponent`, `applyCoupon()`                        |
+| Reseñas con estrellas, comentario y promedio                                                                                                                                                | `MovieDetailComponent`                                             |
+| Top 3 más vendidas y buscador con filtro por género                                                                                                                                        | `HomeComponent`, `MovieListComponent`                            |
+| Candy con categorías, imágenes locales (05.jpg–08.jpg), compra conjunta y mismo QR                                                                                                        | `CandyComponent`, `CartService`                                  |
+| Combos destacados a precio configurable                                                                                                                                                      | `HomeComponent`, `AdminProductsComponent`                        |
+| Botón "Vaciar carrito" en Candy Bar y en Checkout (elimina butacas y candy)                                                                                                                 | `CartService.clear()`, `CandyComponent`, `CheckoutComponent`   |
+| Contador de cantidad al lado del botón "+" de cada producto del candy                                                                                                                       | `CandyComponent.productCount()`                                    |
+| Admin de salas/funciones/butacas/productos; empleados escanean QR (o código a mano)                                                                                                         | `features/admin/*`, `ValidationComponent`                        |
+| Mapa del cine por sala                                                                                                                                                                       | `CinemaMapComponent`                                               |
+| Formularios simples, fechas rápidas (datetime-local), poco scroll                                                                                                                           | `styles.css`, formularios                                          |
+| Reporte diario, facturación, gráficos y export PDF/Excel                                                                                                                                   | `AdminReportsComponent`                                            |
+| Puntos 1 por peso, canjes configurables, sin transferencia                                                                                                                                   | `ProfileComponent`, `AdminProductsComponent`                     |
+| Preventa 7 días antes con precio especial por película                                                                                                                                     | `StoreService.priceFor()`                                          |
+| Próximamente + alerta de disponibilidad                                                                                                                                                     | `UpcomingComponent`, `checkUpcomingAlerts()`                     |
+| "Mis películas" con póster, fecha y calificación                                                                                                                                          | `MyMoviesComponent`                                                |
+| Cancelar hasta 2 h antes → crédito, no dinero                                                                                                                                              | `cancelPurchase()`                                                 |
+| Log de actividad con fecha y hora                                                                                                                                                            | `log()`, `AdminLogsComponent`                                    |
 
 ### Consigna del recuperatorio (`Recuperatorio TP1 - Programacion IV - 2026.pdf`)
 
-| Requisito | Dónde está implementado |
-|---|---|
-| Propuestas de películas (1 a la vez), alta/rechazo en admin y alta precargada | `ProposeComponent`, `AdminProposalsComponent` |
-| Roles configurables por permisos y asignación a usuarios | `AdminRolesComponent`, `permissionsFor()`, `permissionGuard` |
-| Roles en español en select de asignación: "Empleado" y "Cliente" | `AdminRolesComponent` |
-| Botón de cámara en Validar QR simplificado a "Usar cámara" | `ValidationComponent` |
-| Lista de espera con posición, push al primero y 15' de plazo | `joinWaitlist()`, `promoteWaitlist()`, `expireWaitlistOffers()` |
-| Perfil muestra listas y posición; admin ve cantidad por función | `ProfileComponent`, `AdminWaitlistComponent` |
-| Cancelación de función por cine: crédito total (incluye candy), butacas liberadas, notificación y reubicación | `cancelFunctionByCinema()` + RPC `cancel_function_atomic` |
-| Todo atómico | Una sola transacción en memoria; RPC SQL en Supabase |
-| Perfil: solo Nombre, Apellido y Cargo o Función editables; solo Admin edita Cargo y guarda cambios | `ProfileComponent`, `auth.updateProfile()` |
-| Admin puede Agregar, Modificar y Eliminar Películas, Funciones y productos de Candy | `catalog.component.ts`, `store.service.ts` (updateMovie/updateFunction/updateProduct/deleteMovie/deleteProduct) |
-| Eliminado botón "Desactivar"/"Activar" de productos del candy en admin (solo Modificar y Eliminar) | `catalog.component.ts` |
-| Pie de entrada PDF: "Recuperatorio TP1 Programacion IV" | `ticket.service.ts` |
-| Select "Todos los formatos" y "Todas las salas" sin cortarse (ancho ajustado) | `movies.component.ts` |
+| Requisito                                                                                                          | Dónde está implementado                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Propuestas de películas (1 a la vez), alta/rechazo en admin y alta precargada                                     | `ProposeComponent`, `AdminProposalsComponent`                                                                   |
+| Roles configurables por permisos y asignación a usuarios                                                          | `AdminRolesComponent`, `permissionsFor()`, `permissionGuard`                                                  |
+| Roles en español en select de asignación: "Empleado" y "Cliente"                                                 | `AdminRolesComponent`                                                                                             |
+| Botón de cámara en Validar QR simplificado a "Usar cámara"                                                      | `ValidationComponent`                                                                                             |
+| Lista de espera con posición, push al primero y 15' de plazo                                                      | `joinWaitlist()`, `promoteWaitlist()`, `expireWaitlistOffers()`                                               |
+| Perfil muestra listas y posición; admin ve cantidad por función                                                  | `ProfileComponent`, `AdminWaitlistComponent`                                                                    |
+| Cancelación de función por cine: crédito total (incluye candy), butacas liberadas, notificación y reubicación | `cancelFunctionByCinema()` + RPC `cancel_function_atomic`                                                       |
+| Todo atómico                                                                                                      | Una sola transacción en memoria; RPC SQL en Supabase                                                               |
+| Perfil: solo Nombre, Apellido y Cargo o Función editables; solo Admin edita Cargo y guarda cambios                | `ProfileComponent`, `auth.updateProfile()`                                                                      |
+| Admin puede Agregar, Modificar y Eliminar Películas, Funciones y productos de Candy                               | `catalog.component.ts`, `store.service.ts` (updateMovie/updateFunction/updateProduct/deleteMovie/deleteProduct) |
+| Eliminado botón "Desactivar"/"Activar" de productos del candy en admin (solo Modificar y Eliminar)                | `catalog.component.ts`                                                                                            |
+| Pie de entrada PDF: "Recuperatorio TP1 Programacion IV"                                                            | `ticket.service.ts`                                                                                               |
+| Select "Todos los formatos" y "Todas las salas" sin cortarse (ancho ajustado)                                      | `movies.component.ts`                                                                                             |
 
 ---
 
@@ -138,34 +142,33 @@ El despliegue a GitHub Pages se ejecuta automáticamente al hacer push a `main`,
 
 1. En GitHub, abrir **Settings → Pages** y elegir **GitHub Actions** como fuente.
 2. Hacer push a `main` o ejecutar el workflow **Deploy Angular to GitHub Pages** desde la pestaña **Actions**.
-3. La aplicación queda disponible en https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/.
 
-El build se publica en modo demo hasta configurar Supabase. La URL y la clave pública `anon` pueden incluirse en el cliente; nunca se debe usar una clave `service_role` en el frontend. La seguridad de los datos depende de políticas RLS correctas en Supabase (ver [`supabase/schema.sql`](supabase/schema.sql)).
+El workflow publica el cliente configurado para Supabase. La URL y la clave pública `publishable` pueden incluirse en el cliente; nunca se debe usar una clave `service_role` en el frontend. La seguridad de los datos depende de políticas RLS correctas en Supabase (ver [`supabase/schema.sql`](supabase/schema.sql)). El backend es para uso académico: antes de operar con clientes o pagos reales, las compras, créditos y reservas deben validarse en funciones transaccionales del servidor y conectarse a un proveedor de pagos.
 
 ---
 
 ## 5. Scripts
 
-| Script | Acción |
-|---|---|
-| `npm start` | Servidor de desarrollo |
-| `npm run build` | Build de producción + service worker |
+| Script            | Acción                                     |
+| ----------------- | ------------------------------------------- |
+| `npm start`     | Servidor de desarrollo                      |
+| `npm run build` | Build de producción + service worker       |
 | `npm run watch` | Build en modo desarrollo observando cambios |
-| `npm test` | Tests (Karma/Jasmine) |
+| `npm test`      | Tests (Karma/Jasmine)                       |
 
 ---
 
 ## 6. Cambios aplicados al recuperatorio
 
-| Área | Cambio |
-|---|---|
-| Candy bar | Imágenes locales (05.jpg–08.jpg), contador al lado de "+", botón "Vaciar carrito" |
-| Películas | Formatos e idiomas asignados por película en el seed; select de filtros sin texto cortado |
-| Compra +13 | Admin/empleado bypass de restricción de edad |
-| Checkout | Botón "Cambiar" en Detalle de compra y botón "Vaciar carrito" |
-| Perfil | Solo Nombre, Apellido y Cargo/Función; solo Admin edita Cargo y guarda cambios |
-| Roles | "Empleado" y "Cliente" en español; filtro sin paréntesis; Validar QR con texto "Usar cámara" |
-| Admin catálogo | Botones "Modificar" en Películas, Funciones y Candy; eliminado "Desactivar" de productos del candy |
-| PDF/Excel | Nombres en mayúsculas: `ENTRADA_ID_FECHA.pdf`, `REPORTE_ID_FECHA.pdf`, `REPORTE_ID_FECHA.xls`; pie de entrada sin año ni guion |
+| Área           | Cambio                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Candy bar       | Imágenes locales (05.jpg–08.jpg), contador al lado de "+", botón "Vaciar carrito"                                                   |
+| Películas      | Formatos e idiomas asignados por película en el seed; select de filtros sin texto cortado                                             |
+| Compra +13      | Admin/empleado bypass de restricción de edad                                                                                          |
+| Checkout        | Botón "Cambiar" en Detalle de compra y botón "Vaciar carrito"                                                                        |
+| Perfil          | Solo Nombre, Apellido y Cargo/Función; solo Admin edita Cargo y guarda cambios                                                        |
+| Roles           | "Empleado" y "Cliente" en español; filtro sin paréntesis; Validar QR con texto "Usar cámara"                                        |
+| Admin catálogo | Botones "Modificar" en Películas, Funciones y Candy; eliminado "Desactivar" de productos del candy                                    |
+| PDF/Excel       | Nombres en mayúsculas: `ENTRADA_ID_FECHA.pdf`, `REPORTE_ID_FECHA.pdf`, `REPORTE_ID_FECHA.xls`; pie de entrada sin año ni guion |
 
 Proyecto realizado para el Recuperatorio del Trabajo Práctico 1 — Programación IV, 2026.

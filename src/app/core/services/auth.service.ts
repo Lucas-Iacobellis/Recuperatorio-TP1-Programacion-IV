@@ -10,7 +10,7 @@ const SESSION_KEY = 'cine_demo_session';
 export class AuthService {
   private readonly store = inject(StoreService);
   private readonly sb = getSupabaseClient();
-  private readonly _user = signal<Profile | null>(this.restoreDemo());
+  private readonly _user = signal<Profile | null>(this.sb ? null : this.restoreDemo());
 
   readonly user = this._user.asReadonly();
   readonly isAuthenticated = computed(() => this._user() !== null);
@@ -24,7 +24,10 @@ export class AuthService {
       });
       this.sb.auth.onAuthStateChange((_event, session) => {
         if (session?.user) this.sync(session.user);
-        else this._user.set(null);
+        else {
+          this._user.set(null);
+          void this.store.refreshRemote();
+        }
       });
     }
   }
@@ -37,6 +40,7 @@ export class AuthService {
   }
 
   private async sync(sbUser: SbUser): Promise<void> {
+    await this.store.refreshRemote();
     let profile = this.store.profile(sbUser.id);
     if (!profile) {
       const meta = sbUser.user_metadata ?? {};
@@ -94,7 +98,7 @@ export class AuthService {
     }
     const { data: res, error } = await this.sb.auth.signUp({
       email: data.email, password: data.password,
-      options: { data: { name: data.name, surname: data.surname } },
+      options: { data: { name: data.name, surname: data.surname, birth_date: data.birthDate } },
     });
     if (error) return error.message;
     if (res.user) {

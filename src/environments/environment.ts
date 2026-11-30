@@ -1,15 +1,11 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-/**
- * Configuración de Supabase.
- * Reemplazá url y anonKey por los valores de tu proyecto (Supabase → Settings → API).
- * Mientras sean placeholders, la app funciona en MODO DEMO con localStorage.
- */
+/** La publishable key es pública; la autorización de datos depende de RLS. */
 export const environment = {
   production: false,
   supabase: {
-    url: 'https://TU-PROYECTO.supabase.co',
-    anonKey: 'TU-ANON-KEY',
+    url: 'https://cjnmafucbblrcbyiikve.supabase.co',
+    anonKey: 'sb_publishable_MjmP5oVqLC6f3GyAgn8vlg_NQTjx-8e',
     storageBucket: 'posters',
   },
   appName: 'Cine Recuperatorio',
@@ -20,7 +16,7 @@ let client: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (client) return client;
   const { url, anonKey } = environment.supabase;
-  if (!url || url.includes('TU-PROYECTO') || !anonKey || anonKey.includes('TU-ANON-KEY')) return null;
+  if (!url || !anonKey) return null;
   client = createClient(url, anonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
