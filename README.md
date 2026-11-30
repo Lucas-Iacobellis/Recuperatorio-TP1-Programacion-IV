@@ -4,6 +4,8 @@ Aplicación web completa para un complejo de cine: venta de entradas con **PDF +
 
 **Stack:** Angular 19 (standalone + Signals), Supabase (Auth / Postgres / Storage / Realtime), PWA (Service Worker), jsPDF + qrcode.
 
+**Aplicación:** [GitHub Pages](https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/)
+
 **Repositorio:** https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV
 
 > El proyecto funciona **sin configurar nada** en *modo demo* (localStorage, con datos semilla y cuentas de prueba). Al cargar la URL y la anon key de Supabase, pasa a *modo Supabase* automáticamente.
@@ -125,7 +127,7 @@ ngsw-config.json         Caché offline de app, assets y pósters
 
 1. **Un único `StoreService` con Signals.** Todas las reglas de negocio viven en un solo lugar y las vistas reaccionan a `state()`. Evita lógica duplicada entre componentes y hace trivial el modo demo.
 2. **Modo demo como primer ciudadano.** Permite probar y defender el TP sin credenciales ni red: el mismo código usa `localStorage` cuando no hay URL de Supabase. Esto también hace que la PWA funcione offline.
-3. **Supabase sin abstracción doble.** Las mismas entidades se envían a tablas con `upsert`; los cambios de butacas/compras/notificaciones se reflejan por **Realtime**. La cancelación atómica se delega a un RPC de PostgreSQL para que no quede a medias.
+3. **Supabase como persistencia.** El cliente escribe en tablas sujetas a RLS y los cambios se reflejan por **Realtime**. La cancelación atómica se delega a un RPC de PostgreSQL para que no quede a medias.
 4. **Reservas temporales.** Al seleccionar butaca se guarda `hold` con `hold_until` (10'). Un temporizador libera las vencidas y, al cancelar una compra, se promueve al primero de la lista de espera con una oferta de 15'.
 5. **Asignación automática de sala.** Se busca la primera sala donde `[inicio, fin]` no se solape con otra función y respete 30' de limpieza en ambos sentidos.
 6. **Permisos, no roles rígidos.** `admin` tiene todo, `employee` valida QR y cualquier rol personalizado define su conjunto de permisos; las rutas y el menú se filtran con `permissionGuard`.
@@ -140,8 +142,9 @@ ngsw-config.json         Caché offline de app, assets y pósters
 
 El despliegue a GitHub Pages se ejecuta automáticamente al hacer push a `main`, mediante [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). El workflow compila Angular con el subdirectorio del repositorio como `base-href` y publica `dist/cine-recuperatorio-final/browser`.
 
-1. En GitHub, abrir **Settings → Pages** y elegir **GitHub Actions** como fuente.
-2. Hacer push a `main` o ejecutar el workflow **Deploy Angular to GitHub Pages** desde la pestaña **Actions**.
+1. Abrir [Settings → Pages](https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV/settings/pages) y elegir **GitHub Actions** como fuente.
+2. Desde la pestaña **Actions**, volver a ejecutar el workflow **Deploy Angular to GitHub Pages** más reciente.
+3. Cuando finalice correctamente, la aplicación estará en el enlace de GitHub Pages indicado arriba.
 
 El workflow publica el cliente configurado para Supabase. La URL y la clave pública `publishable` pueden incluirse en el cliente; nunca se debe usar una clave `service_role` en el frontend. La seguridad de los datos depende de políticas RLS correctas en Supabase (ver [`supabase/schema.sql`](supabase/schema.sql)). El backend es para uso académico: antes de operar con clientes o pagos reales, las compras, créditos y reservas deben validarse en funciones transaccionales del servidor y conectarse a un proveedor de pagos.
 
