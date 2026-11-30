@@ -584,7 +584,7 @@ begin
 
     with film_order as (
       select
-        m.id,
+        m.id as movie_id,
         m.title,
         m.duration_min,
         m.price,
@@ -635,8 +635,8 @@ begin
       id, movie_id, room, start_time, end_time, format, language, price_base, status
     )
     select
-      md5('cine-demo:function:' || movie_id::text || ':' || day_offset::text || ':' || slot::text)::uuid,
-      movie_id,
+      md5('cine-demo:function:' || local_starts.movie_id::text || ':' || day_offset::text || ':' || slot::text)::uuid,
+      local_starts.movie_id,
       'Sala ' || (1 + ((film_index + slot) % 5))::text,
       start_local at time zone 'America/Argentina/Buenos_Aires',
       (start_local + duration_min * interval '1 minute') at time zone 'America/Argentina/Buenos_Aires',
