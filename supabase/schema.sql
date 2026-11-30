@@ -538,3 +538,206 @@ create policy posters_admin_update on storage.objects for update to authenticate
   with check (bucket_id = 'posters' and public.is_admin());
 create policy posters_admin_delete on storage.objects for delete to authenticated
   using (bucket_id = 'posters' and public.is_admin());
+
+-- Catálogo de demostración para instalaciones nuevas. No modifica datos existentes.
+do $seed$
+begin
+  if exists (select 1 from public.movies)
+     or exists (select 1 from public.functions)
+     or exists (select 1 from public.products)
+     or exists (select 1 from public.combos) then
+    raise notice 'Se omitió el seed: ya hay datos de catálogo.';
+  else
+    insert into public.movies (
+      id, title, synopsis, image_url, duration_min, age_rating, genres,
+      price, preventa_price, preventa_enabled, release_date, is_upcoming, total_sales
+    ) values
+      (
+        md5('cine-demo:movie:hunger-games')::uuid,
+        'Los Juegos del Hambre: Amanecer en la cosecha',
+        'Katniss Everdeen regresa a la arena en una nueva entrega de la saga.',
+        '/images/01.png', 158, 13, array['Aventura', 'Ciencia ficción'],
+        7200, 5040, true, now() - interval '10 days', false, 0
+      ),
+      (
+        md5('cine-demo:movie:hexe')::uuid,
+        'Hechizo: Bienvenidos a Hexe',
+        'Una joven bruja descubre su poder en una academia mágica.',
+        '/images/02.png', 102, null, array['Animación', 'Fantasía', 'Familiar'],
+        5800, 4060, true, now() - interval '5 days', false, 0
+      ),
+      (
+        md5('cine-demo:movie:focker')::uuid,
+        'La Nueva Focker',
+        'Una divertida comedia familiar sobre las desventuras de los Focker.',
+        '/images/03.png', 98, null, array['Comedia'],
+        5400, 3780, true, now(), false, 0
+      ),
+      (
+        md5('cine-demo:movie:rocky')::uuid,
+        'Yo Soy Rocky',
+        'La historia de un boxeador que lucha por su sueño.',
+        '/images/04.png', 124, 13, array['Drama', 'Deporte'],
+        6000, 4200, true, now(), false, 0
+      )
+    on conflict (id) do nothing;
+
+    with film_order as (
+      select
+        m.id,
+        m.title,
+        m.duration_min,
+        m.price,
+        row_number() over (
+          order by case m.title
+            when 'Los Juegos del Hambre: Amanecer en la cosecha' then 1
+            when 'Hechizo: Bienvenidos a Hexe' then 2
+            when 'La Nueva Focker' then 3
+            else 4
+          end
+        ) - 1 as film_index
+      from public.movies m
+      where m.id in (
+        md5('cine-demo:movie:hunger-games')::uuid,
+        md5('cine-demo:movie:hexe')::uuid,
+        md5('cine-demo:movie:focker')::uuid,
+        md5('cine-demo:movie:rocky')::uuid
+      )
+    ),
+    schedules(day_offset, slot, hour, minute, format, language) as (
+      values
+        (0, 0, 14,  0, '2D', 'castellano'),
+        (0, 1, 17, 10, '2D', 'castellano'),
+        (0, 2, 20, 20, '3D', 'castellano'),
+        (1, 0, 14,  0, '2D', 'subtitulada'),
+        (1, 1, 17, 10, '2D', 'castellano'),
+        (1, 2, 20, 20, '3D', 'castellano'),
+        (2, 0, 14,  0, '2D', 'castellano'),
+        (2, 1, 17, 10, '3D', 'subtitulada'),
+        (2, 2, 20, 20, '2D', 'castellano'),
+        (3, 0, 14,  0, '2D', 'castellano'),
+        (3, 1, 17, 10, '4D', 'castellano'),
+        (3, 2, 20, 20, '2D', 'subtitulada')
+    ),
+    local_starts as (
+      select
+        f.*,
+        s.day_offset,
+        s.slot,
+        s.format as schedule_format,
+        s.language as schedule_language,
+        (timezone('America/Argentina/Buenos_Aires', now())::date
+          + s.day_offset + make_time(s.hour, s.minute, 0)) as start_local
+      from film_order f
+      cross join schedules s
+    )
+    insert into public.functions (
+      id, movie_id, room, start_time, end_time, format, language, price_base, status
+    )
+    select
+      md5('cine-demo:function:' || movie_id::text || ':' || day_offset::text || ':' || slot::text)::uuid,
+      movie_id,
+      'Sala ' || (1 + ((film_index + slot) % 5))::text,
+      start_local at time zone 'America/Argentina/Buenos_Aires',
+      (start_local + duration_min * interval '1 minute') at time zone 'America/Argentina/Buenos_Aires',
+      case title
+        when 'Los Juegos del Hambre: Amanecer en la cosecha' then '4D'
+        when 'Hechizo: Bienvenidos a Hexe' then '3D'
+        when 'La Nueva Focker' then '2D'
+        else schedule_format
+      end,
+      case title
+        when 'Los Juegos del Hambre: Amanecer en la cosecha' then 'castellano'
+        when 'Hechizo: Bienvenidos a Hexe' then 'castellano'
+        when 'La Nueva Focker' then 'castellano'
+        when 'Yo Soy Rocky' then 'subtitulada'
+        else schedule_language
+      end,
+      price,
+      'scheduled'
+    from local_starts
+    on conflict (id) do nothing;
+
+    with row_layout as (
+      select
+        chr(65 + row_number) as seat_row,
+        case when chr(65 + row_number) in ('J', 'K') then 2 else 4 end as width_1,
+        case when chr(65 + row_number) in ('J', 'K') then 10 else 20 end as width_2,
+        case when chr(65 + row_number) in ('J', 'K') then 2 else 4 end as width_3
+      from generate_series(0, 19) as rows(row_number)
+    ),
+    seat_positions as (
+      select
+        f.id as function_id,
+        r.seat_row,
+        b.block_number,
+        b.column_offset + seat_numbers.seat_number as seat_column,
+        case
+          when r.seat_row in ('J', 'K') then 'accessible'
+          when r.seat_row in ('R', 'S', 'T') then 'vip'
+          else 'standard'
+        end as seat_type,
+        case when r.seat_row in ('R', 'S', 'T') then 1.5 else 1 end as price_modifier
+      from public.functions f
+      cross join row_layout r
+      cross join lateral (
+        values
+          (1, r.width_1, 0),
+          (2, r.width_2, r.width_1),
+          (3, r.width_3, r.width_1 + r.width_2)
+      ) as b(block_number, block_width, column_offset)
+      cross join lateral generate_series(1, b.block_width) as seat_numbers(seat_number)
+      where f.movie_id in (
+        md5('cine-demo:movie:hunger-games')::uuid,
+        md5('cine-demo:movie:hexe')::uuid,
+        md5('cine-demo:movie:focker')::uuid,
+        md5('cine-demo:movie:rocky')::uuid
+      )
+    )
+    insert into public.seats (
+      id, function_id, row, col, block, type, status, price_modifier
+    )
+    select
+      md5('cine-demo:seat:' || function_id::text || ':' || seat_row || ':' || seat_column::text)::uuid,
+      function_id,
+      seat_row,
+      seat_column,
+      block_number,
+      seat_type,
+      'available',
+      price_modifier
+    from seat_positions
+    on conflict (function_id, row, col) do nothing;
+
+    insert into public.products (id, name, category, price, image_url, active)
+    values
+      (md5('cine-demo:product:popcorn-large')::uuid, 'Pochoclo grande', 'Snacks', 2800, '/images/05.jpg', true),
+      (md5('cine-demo:product:popcorn-medium')::uuid, 'Pochoclo mediano', 'Snacks', 1900, '/images/06.jpg', true),
+      (md5('cine-demo:product:soda')::uuid, 'Gaseosa 500 ml', 'Bebidas', 1400, '/images/07.jpg', true),
+      (md5('cine-demo:product:nachos')::uuid, 'Nachos con queso', 'Snacks', 2400, '/images/08.jpg', true)
+    on conflict (id) do nothing;
+
+    insert into public.combos (id, name, description, price, active)
+    values (
+      md5('cine-demo:combo:movie')::uuid,
+      'Combo Cine',
+      'Entrada + pochoclo grande + gaseosa',
+      7900,
+      true
+    )
+    on conflict (id) do nothing;
+
+    insert into public.coupons (id, code, percentage, target, active)
+    values
+      (md5('cine-demo:coupon:first-purchase')::uuid, 'PRIMERA20', 20, 'first', true),
+      (md5('cine-demo:coupon:over-50')::uuid, 'MAYORES50', 15, 'over50', true)
+    on conflict (code) do nothing;
+
+    insert into public.rewards (id, name, description, points_cost, type, active)
+    values
+      (md5('cine-demo:reward:free-ticket')::uuid, 'Entrada gratis', 'Una entrada 2D para cualquier función', 500, 'entry', true),
+      (md5('cine-demo:reward:popcorn')::uuid, 'Pochoclo grande', 'Un pochoclo grande en el candy', 150, 'candy', true)
+    on conflict (id) do nothing;
+  end if;
+end
+$seed$;

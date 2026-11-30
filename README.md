@@ -4,7 +4,9 @@ Aplicación web completa para un complejo de cine: venta de entradas con **PDF +
 
 **Stack:** Angular 19 (standalone + Signals), Supabase (Auth / Postgres / Storage / Realtime), PWA (Service Worker), jsPDF + qrcode.
 
-**Aplicación:** [GitHub Pages](https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/)
+**Aplicación:** [recuperatorio-tp-1-programacion-1oh8pnvzc.vercel.app/home](https://recuperatorio-tp-1-programacion-1oh8pnvzc.vercel.app/home) 
+
+Proximamente en [GitHub Pages](https://lucas-iacobellis.github.io/Recuperatorio-TP1-Programacion-IV/)
 
 **Repositorio:** https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV
 
@@ -33,7 +35,7 @@ En modo demo también se puede **comprar sin cuenta**. Con Supabase se requiere 
 ### Activar Supabase
 
 1. Abrir el proyecto de Supabase configurado en `src/environments/environment.ts`.
-2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en **SQL Editor**. Si ya se había intentado y falló, vuelve a ejecutar el script completo: crea las tablas, activa RLS y configura Storage y Realtime. Elimina `blood_type`, `eye_color` y `vacation_days` de `profiles` si existían, junto con sus datos.
+2. Ejecutar [`supabase/schema.sql`](supabase/schema.sql) en **SQL Editor**. Si ya se había intentado y falló, vuelve a ejecutar el script completo: crea las tablas, activa RLS y configura Storage y Realtime. 
 3. Registrarse desde la app. Para habilitar la primera cuenta administradora, ejecutar en SQL Editor:
    ```sql
    update public.profiles set role = 'admin' where email = 'tu-correo@example.com';
@@ -62,7 +64,7 @@ La app usa la clave pública `publishable` del proyecto; nunca agregar una `serv
 | 30 min entre funciones y asignación automática de sala sin solapes                                                                                                                         | `StoreService.assignRoom()`                                        |
 | Restricción +13/+18 y aviso "debe ir un adulto"                                                                                                                                             | `createPurchase()`, PDF y detalle de entrada                       |
 | Personal de cine (admin/empleado) puede comprar entradas +13 sin restricción de edad                                                                                                        | `StoreService.createPurchase()` (bypass isStaff)                   |
-| Registro con mail, nombre, apellido, nacimiento, sangre, ojos, vacaciones                                                                                                                    | `RegisterComponent`, `profiles`                                  |
+| Registro con mail, nombre, apellido, nacimiento                                                                                                                                              | `RegisterComponent`, `profiles`                                  |
 | Cupón 20% primera compra configurable + cupones +50                                                                                                                                         | `AdminProductsComponent`, `applyCoupon()`                        |
 | Reseñas con estrellas, comentario y promedio                                                                                                                                                | `MovieDetailComponent`                                             |
 | Top 3 más vendidas y buscador con filtro por género                                                                                                                                        | `HomeComponent`, `MovieListComponent`                            |
@@ -126,21 +128,20 @@ ngsw-config.json         Caché offline de app, assets y pósters
 **Decisiones principales**
 
 1. **Un único `StoreService` con Signals.** Todas las reglas de negocio viven en un solo lugar y las vistas reaccionan a `state()`. Evita lógica duplicada entre componentes y hace trivial el modo demo.
-2. **Modo demo como primer ciudadano.** Permite probar y defender el TP sin credenciales ni red: el mismo código usa `localStorage` cuando no hay URL de Supabase. Esto también hace que la PWA funcione offline.
-3. **Supabase como persistencia.** El cliente escribe en tablas sujetas a RLS y los cambios se reflejan por **Realtime**. La cancelación atómica se delega a un RPC de PostgreSQL para que no quede a medias.
-4. **Reservas temporales.** Al seleccionar butaca se guarda `hold` con `hold_until` (10'). Un temporizador libera las vencidas y, al cancelar una compra, se promueve al primero de la lista de espera con una oferta de 15'.
-5. **Asignación automática de sala.** Se busca la primera sala donde `[inicio, fin]` no se solape con otra función y respete 30' de limpieza en ambos sentidos.
-6. **Permisos, no roles rígidos.** `admin` tiene todo, `employee` valida QR y cualquier rol personalizado define su conjunto de permisos; las rutas y el menú se filtran con `permissionGuard`.
-7. **PDF y QR en el cliente** con `jsPDF` + `qrcode`: no hace falta un backend para emitir entradas. El QR contiene el código de compra y se valida por uso (ingreso / candy por separado).
-8. **Sin librerías de gráficos.** Las barras se dibujan con CSS y las exportaciones se generan con jsPDF (PDF) y SpreadsheetML (Excel), manteniendo el bundle bajo control.
-9. **Estilo propio.** Paleta azul tinta + ámbar de proyector, tipografía y componentes consistentes; se priorizó evitar scroll innecesario y que empleados y clientes entiendan las pantallas a simple vista.
-10. **Imágenes locales del candy.** Los productos del candy usan imágenes de `public/images` (05.jpg pochoclo grande, 06.jpg pochoclo mediano, 07.jpg bebidas, 08.jpg nachos con queso) con reconciliación automática de datos ya existentes en localStorage.
+2. **Supabase como persistencia.** El cliente escribe en tablas sujetas a RLS y los cambios se reflejan por **Realtime**. La cancelación atómica se delega a un RPC de PostgreSQL para que no quede a medias.
+3. **Reservas temporales.** Al seleccionar butaca se guarda `hold` con `hold_until` (10'). Un temporizador libera las vencidas y, al cancelar una compra, se promueve al primero de la lista de espera con una oferta de 15'.
+4. **Asignación automática de sala.** Se busca la primera sala donde `[inicio, fin]` no se solape con otra función y respete 30' de limpieza en ambos sentidos.
+5. **Permisos, no roles rígidos.** `admin` tiene todo, `employee` valida QR y cualquier rol personalizado define su conjunto de permisos; las rutas y el menú se filtran con `permissionGuard`.
+6. **PDF y QR en el cliente** con `jsPDF` + `qrcode`: no hace falta un backend para emitir entradas. El QR contiene el código de compra y se valida por uso (ingreso / candy por separado).
+7. **Sin librerías de gráficos.** Las barras se dibujan con CSS y las exportaciones se generan con jsPDF (PDF) y SpreadsheetML (Excel), manteniendo el bundle bajo control.
+8. **Estilo propio.** Paleta azul tinta + ámbar de proyector, tipografía y componentes consistentes; se priorizó evitar scroll innecesario y que empleados y clientes entiendan las pantallas a simple vista.
+9. **Imágenes locales del candy.** Los productos del candy usan imágenes de `public/images` (05.jpg pochoclo grande, 06.jpg pochoclo mediano, 07.jpg bebidas, 08.jpg nachos con queso) con reconciliación automática de datos ya existentes en localStorage.
 
 ---
 
 ## 4. Despliegue
 
-El despliegue a GitHub Pages se ejecuta automáticamente al hacer push a `main`, mediante [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). El workflow compila Angular con el subdirectorio del repositorio como `base-href` y publica `dist/cine-recuperatorio-final/browser`.
+Proximamente el despliegue se hará en GitHub Pages. Se ejecutará automáticamente al hacer push a `main`, mediante [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). El workflow compila Angular con el subdirectorio del repositorio como `base-href` y publica `dist/cine-recuperatorio-final/browser`.
 
 1. Abrir [Settings → Pages](https://github.com/Lucas-Iacobellis/Recuperatorio-TP1-Programacion-IV/settings/pages) y elegir **GitHub Actions** como fuente.
 2. Desde la pestaña **Actions**, volver a ejecutar el workflow **Deploy Angular to GitHub Pages** más reciente.
